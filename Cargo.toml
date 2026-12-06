@@ -1,0 +1,15 @@
+[package]
+name = "funes"
+version = "0.1.0"
+edition = "2024"
+description = "Lossless local event-log and search daemon backed by DuckDB"
+
+[dependencies]
+chrono = { version = "0.4", features = ["serde"] }
+clap = { version = "4", features = ["derive"] }
+duckdb = { version = "=1.10505.0", features = ["bundled", "json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"
