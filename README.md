@@ -4,6 +4,8 @@
 
 A pi extension dumps all session events to a staging directory and the funes daemon inserts them into a duckdb file in batches. There is some extra internal complexity in the ingestion pipeline but to be honest this is unapologetically vibed. 
 
+Then the agent just goes to town with duckdb when it has questions about the past. 
+
 Named after Jorge Luis Borges's *Funes the Memorious*.
 
 ## Quick start
