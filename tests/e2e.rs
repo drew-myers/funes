@@ -428,3 +428,46 @@ fn line_boundaries_and_validation() {
     let ids = f.query("SELECT id FROM events ORDER BY seq");
     assert_eq!(ids, vec![json!({"id": "exact"}), json!({"id": "eof"})]);
 }
+
+#[test]
+fn archive_compaction_merges_segments_and_rebuilds() {
+    let f = Fixture::new();
+    for label in ["one", "two", "three"] {
+        f.run_ok(&["note", label], b"");
+        f.run_ok(&["daemon", "--once"], b"");
+    }
+
+    let archive_dir = f.data_dir().join("archive");
+    assert_eq!(paths::sorted_ndjson_files(&archive_dir).unwrap().len(), 3);
+
+    // Below threshold is a no-op.
+    assert_eq!(funes::daemon::compact_archive(&archive_dir, 4).unwrap(), 0);
+    assert_eq!(paths::sorted_ndjson_files(&archive_dir).unwrap().len(), 3);
+
+    // At threshold merges all seg-*.ndjson into one compact-*.ndjson.
+    assert_eq!(funes::daemon::compact_archive(&archive_dir, 3).unwrap(), 3);
+    let after = paths::sorted_ndjson_files(&archive_dir).unwrap();
+    assert_eq!(after.len(), 1);
+    assert!(
+        after[0]
+            .file_name()
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .starts_with("compact-")
+    );
+
+    // Rebuild from compacted archive restores all 3 events.
+    fs::remove_file(f.data_dir().join("funes.write.duckdb")).expect("remove write db");
+    fs::remove_file(f.data_dir().join("funes.duckdb")).expect("remove published db");
+    f.run_ok(&["rebuild"], b"");
+    let rows = f.query("SELECT text FROM events ORDER BY seq");
+    assert_eq!(
+        rows,
+        vec![
+            json!({"text": "one"}),
+            json!({"text": "two"}),
+            json!({"text": "three"}),
+        ]
+    );
+}

@@ -3,7 +3,7 @@ use crate::event::{MAX_LINE_BYTES, parse_event};
 use crate::paths::{self, DataPaths};
 use chrono::Utc;
 use std::fs::{self, File};
-use std::io::{BufRead, BufReader, BufWriter, Read, Write};
+use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
@@ -42,6 +42,9 @@ fn tick(index: &Index) -> Result<(), String> {
     let archived = ingest_and_archive(index, &pending)?;
     if archived > 0 {
         index.publish()?;
+        if let Err(err) = compact_archive(&index.paths().archive_dir(), 64) {
+            eprintln!("funes: archive compaction error: {err}");
+        }
     }
     Ok(())
 }
@@ -82,6 +85,43 @@ fn archive_segment(paths: &DataPaths, seg: &Path) -> Result<(), String> {
         .ok_or_else(|| format!("segment has no filename: {}", seg.display()))?;
     let dest = paths.archive_dir().join(name);
     fs::rename(seg, &dest).map_err(|err| format!("failed to archive {}: {err}", seg.display()))
+}
+
+pub fn compact_archive(archive_dir: &Path, threshold: usize) -> Result<usize, String> {
+    let segs: Vec<PathBuf> = paths::sorted_ndjson_files(archive_dir)?
+        .into_iter()
+        .filter(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|name| name.starts_with("seg-"))
+        })
+        .collect();
+
+    if segs.len() < threshold {
+        return Ok(0);
+    }
+
+    let ts = Utc::now().timestamp_millis();
+    let seq = SEGMENT_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let name = format!("compact-{ts:016}-{}-{seq:06}.ndjson", std::process::id());
+
+    paths::atomic_write(archive_dir, &name, |out| {
+        for seg in &segs {
+            let mut file = File::open(seg)
+                .map_err(|err| format!("failed to open {}: {err}", seg.display()))?;
+            io::copy(&mut file, out)
+                .map_err(|err| format!("failed to copy {}: {err}", seg.display()))?;
+        }
+        Ok(())
+    })?;
+
+    for seg in &segs {
+        if let Err(err) = fs::remove_file(seg) {
+            eprintln!("funes: failed to remove compacted {}: {err}", seg.display());
+        }
+    }
+
+    Ok(segs.len())
 }
 
 fn unique_suffixed_path(path: &Path, suffix: &str) -> PathBuf {
