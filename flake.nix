@@ -22,6 +22,7 @@
             rustfmt
             rust-analyzer
             duckdb
+            just
           ];
 
           env = {
