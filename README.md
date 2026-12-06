@@ -1,16 +1,10 @@
 # funes
 
-A harness-agnostic, lossless local event-log and search daemon for AI agents, written in Rust and backed by DuckDB.
+[This article](https://hatchery.build/blog/the-bitter-lesson-for-agent-memory) argues that SQL over raw agent sessions is the most effective memory. Intuitively, this makes sense to me. This is my trying it out in a simplish way that fits my workflow. 
 
-Named after Jorge Luis Borges's *Funes the Memorious*: instead of compressing agent history into lossy summaries at write time, `funes` retains raw event segments verbatim on disk and lets agents query them directly with DuckDB SQL.
+A pi extension dumps all session events to a staging directory and the funes daemon inserts them into a duckdb file in batches. There is some extra internal complexity in the ingestion pipeline but to be honest this is unapologetically vibed. 
 
-## How it works
-
-1. **Shims** (for pi, Claude Code, Codex, shell hooks, or scripts) write canonical NDJSON event files atomically into `$FUNES_DATA_DIR/inbox/` (default `~/.local/share/funes/inbox/`).
-2. **`funes daemon`** polls `inbox/`, validates and streams events into immutable NDJSON segments in `staging/`, ingests them into a private writer database (`funes.write.duckdb`), moves committed segments to `archive/`, and publishes an atomic snapshot to `funes.duckdb` (`CHECKPOINT` + copy-on-write clone + `rename`).
-3. **Readers** query `funes.duckdb` directly via `funes query "<sql>"` or `duckdb -readonly ~/.local/share/funes/funes.duckdb` with zero reader/writer lock contention.
-
-`archive/*.ndjson` is the lossless source of truth; `funes.duckdb` is a rebuildable query index (`funes rebuild`).
+Named after Jorge Luis Borges's *Funes the Memorious*.
 
 ## Quick start
 
