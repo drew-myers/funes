@@ -3,7 +3,7 @@ use crate::event::{MAX_LINE_BYTES, parse_event};
 use crate::paths::{self, DataPaths};
 use chrono::Utc;
 use std::fs::{self, File};
-use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
+use std::io::{self, BufRead, BufReader, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
@@ -97,7 +97,7 @@ pub fn compact_archive(archive_dir: &Path, threshold: usize) -> Result<usize, St
         })
         .collect();
 
-    if segs.len() < threshold {
+    if segs.is_empty() || segs.len() < threshold {
         return Ok(0);
     }
 
@@ -109,8 +109,18 @@ pub fn compact_archive(archive_dir: &Path, threshold: usize) -> Result<usize, St
         for seg in &segs {
             let mut file = File::open(seg)
                 .map_err(|err| format!("failed to open {}: {err}", seg.display()))?;
-            io::copy(&mut file, out)
+            let copied = io::copy(&mut file, out)
                 .map_err(|err| format!("failed to copy {}: {err}", seg.display()))?;
+            if copied > 0 {
+                let mut last = [0u8; 1];
+                file.seek(SeekFrom::End(-1))
+                    .and_then(|_| file.read_exact(&mut last))
+                    .map_err(|err| format!("failed to read tail of {}: {err}", seg.display()))?;
+                if last[0] != b'\n' {
+                    out.write_all(b"\n")
+                        .map_err(|err| format!("failed to write newline separator: {err}"))?;
+                }
+            }
         }
         Ok(())
     })?;
