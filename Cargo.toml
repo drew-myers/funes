@@ -3,6 +3,7 @@ name = "funes"
 version = "0.1.0"
 edition = "2024"
 description = "Lossless local event-log and search daemon backed by DuckDB"
+license = "MIT"
 
 [dependencies]
 chrono = { version = "0.4", features = ["serde"] }
