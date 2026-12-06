@@ -66,6 +66,10 @@ install-daemon: install-bin
     EOF
     uid="$(id -u)"
     launchctl bootout "gui/${uid}/{{plist_label}}" 2>/dev/null || true
+    for _ in $(seq 1 30); do
+        launchctl print "gui/${uid}/{{plist_label}}" >/dev/null 2>&1 || break
+        sleep 0.1
+    done
     launchctl bootstrap "gui/${uid}" "{{plist_path}}"
     echo "Installed and started {{plist_label}} ({{plist_path}})"
 
